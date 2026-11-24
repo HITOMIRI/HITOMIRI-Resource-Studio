@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "kind": "titles",
+  "id": "studio-titles",
+  "name": "Studio Titles",
+  "formatVersion": 1,
+  "category": "Custom",
+  "displayCategory": "",
+  "defaultSkill": "",
+  "clips": {},
+  "cover": null,
+  "forms": [],
+  "titles": [
+    {
+      "id": "studio_first_export",
+      "rarity": 2,
+      "text": "FIRST EXPORT",
+      "description": "A Studio sample title."
+    },
+    {
+      "id": "studio_prism",
+      "rarity": 5,
+      "text": "棱镜制造者",
+      "description": "可在资源制作工具中继续编辑。"
+    }
+  ],
+  "locales": {},
+  "voiceVolume": 1.0,
+  "longVoice": false
+}

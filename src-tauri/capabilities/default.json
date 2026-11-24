@@ -1,0 +1,6 @@
+{
+  "identifier": "main-local",
+  "description": "Native file and directory selection from the local editor",
+  "windows": ["main"],
+  "permissions": ["core:event:default", "core:window:allow-destroy", "dialog:allow-open"]
+}

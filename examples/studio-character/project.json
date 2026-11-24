@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "kind": "character",
+  "id": "studio-character",
+  "name": "Studio Character",
+  "formatVersion": 1,
+  "category": "Studio",
+  "displayCategory": "",
+  "defaultSkill": "",
+  "clips": {},
+  "cover": null,
+  "forms": [
+    {
+      "locales": {
+        "en": {
+          "name": "Aoi",
+          "illustrator": "Studio",
+          "description": "",
+          "notice": ""
+        },
+        "ja": {
+          "name": "アオ",
+          "illustrator": "Studio",
+          "description": "",
+          "notice": ""
+        },
+        "zh-CN": {
+          "name": "青",
+          "illustrator": "Studio",
+          "description": "",
+          "notice": ""
+        }
+      },
+      "pictures": {
+        "lg": {
+          "asset": "7c012e15cd0453d1bd7594739dfa77037d64121b57f34b735ac659ac01ec80fd.png",
+          "zoom": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "originalSize": false
+        },
+        "md": {
+          "asset": "7c012e15cd0453d1bd7594739dfa77037d64121b57f34b735ac659ac01ec80fd.png",
+          "zoom": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "originalSize": false
+        },
+        "sm": {
+          "asset": "7c012e15cd0453d1bd7594739dfa77037d64121b57f34b735ac659ac01ec80fd.png",
+          "zoom": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "originalSize": false
+        }
+      }
+    },
+    {
+      "locales": {
+        "en": {
+          "name": "Aoi Prism",
+          "illustrator": "Studio",
+          "description": "",
+          "notice": ""
+        },
+        "ja": {
+          "name": "アオ・プリズム",
+          "illustrator": "Studio",
+          "description": "",
+          "notice": ""
+        },
+        "zh-CN": {
+          "name": "青·棱镜",
+          "illustrator": "Studio",
+          "description": "",
+          "notice": ""
+        }
+      },
+      "pictures": {
+        "lg": {
+          "asset": "e9fff4301c9094fb832f0777c66b849315a152844c5fa179a79545bfd15cb64f.png",
+          "zoom": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "originalSize": false
+        },
+        "md": {
+          "asset": "e9fff4301c9094fb832f0777c66b849315a152844c5fa179a79545bfd15cb64f.png",
+          "zoom": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "originalSize": false
+        },
+        "sm": {
+          "asset": "e9fff4301c9094fb832f0777c66b849315a152844c5fa179a79545bfd15cb64f.png",
+          "zoom": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "originalSize": false
+        }
+      }
+    }
+  ],
+  "titles": [],
+  "locales": {},
+  "voiceVolume": 1.0,
+  "longVoice": false
+}

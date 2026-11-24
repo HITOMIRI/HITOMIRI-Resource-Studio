@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "kind": "nameplate",
+  "id": "studio-nameplate",
+  "name": "Studio Ice",
+  "formatVersion": 1,
+  "category": "Custom",
+  "displayCategory": "",
+  "defaultSkill": "",
+  "clips": {},
+  "cover": {
+    "asset": "e9fff4301c9094fb832f0777c66b849315a152844c5fa179a79545bfd15cb64f.png",
+    "zoom": 1.0,
+    "x": 0.0,
+    "y": 0.0,
+    "originalSize": false
+  },
+  "forms": [],
+  "titles": [],
+  "locales": {},
+  "voiceVolume": 1.0,
+  "longVoice": false
+}

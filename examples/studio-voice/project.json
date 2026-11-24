@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "kind": "voice",
+  "id": "studio-voice",
+  "name": "Studio Cue Demo",
+  "formatVersion": 1,
+  "category": "Custom",
+  "displayCategory": "",
+  "defaultSkill": "",
+  "clips": {
+    "result_new_record": {
+      "asset": "4aece94c0a1945c29bbbde8621d64d0bd51f22bdd9fffb90ff2f7c61405bf37f.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    },
+    "scene_user_box_confirm": {
+      "asset": "f97de25b7b48f6924805b9c55e68bb245b832968a5709359ec0ffff3e3f1ae73.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    },
+    "scene_user_box_confirm_long": {
+      "asset": "d31466aaca91a8b54ab61346dd6e96c1afa074119bda379a740d8a6262ebc3de.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    }
+  },
+  "cover": {
+    "asset": "e9fff4301c9094fb832f0777c66b849315a152844c5fa179a79545bfd15cb64f.png",
+    "zoom": 1.0,
+    "x": 0.0,
+    "y": 0.0,
+    "originalSize": false
+  },
+  "forms": [],
+  "titles": [],
+  "locales": {
+    "en": {
+      "name": "Studio Cue Demo",
+      "illustrator": "",
+      "description": "Synthetic cue demonstration",
+      "notice": ""
+    },
+    "zh-CN": {
+      "name": "Studio 播报示例",
+      "illustrator": "",
+      "description": "合成短音，用于检查语音触发",
+      "notice": ""
+    }
+  },
+  "voiceVolume": 1.0,
+  "longVoice": true
+}

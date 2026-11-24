@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "kind": "hit",
+  "id": "studio-hits",
+  "name": "Studio Pulse",
+  "formatVersion": 2,
+  "category": "Custom",
+  "displayCategory": "",
+  "defaultSkill": "",
+  "clips": {
+    "aircrush": {
+      "asset": "767d4c8808ae0632d70ac7d0c0ac757d9bed927bd142c8932d98c1b3877ca9ff.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    },
+    "extap": {
+      "asset": "d19a0979f91a6f57607178dbf54f252e89621595510f73b8a287a32378ae0fb1.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    },
+    "slideloop": {
+      "asset": "32d8928220d0e812b6a4725c44a411d5df1f9acde66d11f7460e2ade7667a38f.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": [
+        4800,
+        14400
+      ],
+      "loopStartMs": null,
+      "preserveRate": false
+    },
+    "tap_default": {
+      "asset": "37230aa9b5e943c1a1fd4a46afe0e3dfb371f3cb386b739a5ca708d552d897b8.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    },
+    "tap_default_jc": {
+      "asset": "5231e6266d68a54b94108b3ed6c0ee0ec781ad421c9a04fec4d2f4e2cdfe1045.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    }
+  },
+  "cover": null,
+  "forms": [],
+  "titles": [],
+  "locales": {},
+  "voiceVolume": 1.0,
+  "longVoice": false
+}

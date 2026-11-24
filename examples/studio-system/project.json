@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "kind": "system",
+  "id": "studio-system",
+  "name": "Studio Navigation",
+  "formatVersion": 1,
+  "category": "Custom",
+  "displayCategory": "",
+  "defaultSkill": "",
+  "clips": {
+    "button_press": {
+      "asset": "edb78f40e2ef6eb67f6ab0fc8ca1e8833887962e31a3fdc0f009a2ea49fed9ff.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    },
+    "menu_enter": {
+      "asset": "088b0f52bd0e8745cb5410b27a2e10bf3b33e068403daf8591f3204738c83ba5.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    },
+    "result_clear": {
+      "asset": "0755cafa6cc78e41fdc439bb4ac4d9d73fcdf8ecb62ced8c37d4748907079207.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    },
+    "touch": {
+      "asset": "f4a620bef6245edd9673d9300385b2dd4900f8898502a0cb8e309631bc6cb811.wav",
+      "trimStart": 0.0,
+      "trimEnd": null,
+      "gainDb": 0.0,
+      "loopFrames": null,
+      "loopStartMs": null,
+      "preserveRate": false
+    }
+  },
+  "cover": null,
+  "forms": [],
+  "titles": [],
+  "locales": {},
+  "voiceVolume": 1.0,
+  "longVoice": false
+}
