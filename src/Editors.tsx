@@ -1,10 +1,10 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { ChevronRight, FileAudio, ImageIcon, Plus, Search, Trash2, Upload, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import registry from '../compatibility/slots.json';
-import { AudioPreview, ClipEditor, Field, ImageEditor, ImagePreview, usePicture, useWave } from './Media';
+import { AudioPreview, ClipEditor, Field, ImageEditor, ImagePreview, useClipChecks, usePicture, useWave } from './Media';
 import {
-  emptyLocale, emptyTrophy, languages, newClip, newPicture, putAsset, sizes,
+  clipGain, emptyLocale, emptyTrophy, languages, newClip, newPicture, putAsset, sizes,
   type Clip, type Form, type Language, type Locale, type OpenProject, type Picture, type ProjectPatch, type Size, type Slot, type Trophy,
 } from './model';
 
@@ -77,6 +77,9 @@ function AudioEditor(props: EditorProps) {
   const [gradeFilter, setGradeFilter] = useState('');
   const [reading, setReading] = useState(false);
   const [voiceInfo, setVoiceInfo] = useState(false);
+  const [checkedSlots, setCheckedSlots] = useState<Set<string>>(() => new Set());
+  const [gainInput, setGainInput] = useState('');
+  const statusId = useId();
   const allSlots = voice ? mode === 'unknown' ?
     Object.keys(project.clips).filter(key => !knownVoice.has(key)).map(key => ({id: key, label: key, group: '已有文件', looping: false, version: 1})) :
     voiceSlots.map(slot => ({ ...slot, id: mode === 'long' ? slot.id + '_long' : slot.id })) :
@@ -84,12 +87,34 @@ function AudioEditor(props: EditorProps) {
   const slot = allSlots.find(item => item.id === selected) ?? allSlots[0];
   const clip = slot && project.clips[slot.id];
   const { wave, error } = useWave(root, voiceInfo ? undefined : clip);
+  const clipCheck = useClipChecks(root, project.kind, voice ? undefined : project.clips);
   const assigned = Object.keys(project.clips).length;
   const matching = allSlots.filter(slot => (!group || group === slot.group) &&
     (!toneFilter || slot.id.endsWith('_' + toneFilter) || slot.id.includes('_' + toneFilter + '_')) &&
     (!gradeFilter || slot.id.endsWith('_' + gradeFilter)) &&
     (slot.label + ' ' + slot.id).toLowerCase().includes(filter.trim().toLowerCase()));
   const ranges = [...new Set(allSlots.map(slot => slot.group))];
+  const visibleBound = matching.filter(item => project.clips[item.id]).map(item => item.id);
+  const checkedClips = [...checkedSlots].map(id => project.clips[id]).filter(Boolean);
+  const checkedCount = checkedClips.length;
+  const hiddenCount = checkedCount - visibleBound.filter(id => checkedSlots.has(id)).length;
+  const gainDb = gainInput.trim() === '' ? NaN : Number(gainInput);
+  const canApplyGain = gainDb >= clipGain.min && gainDb <= clipGain.max &&
+    Number.isInteger(gainDb / clipGain.step) && checkedClips.some(edit => edit.gainDb !== gainDb);
+
+  function checkSlot(id: string, checked: boolean) {
+    setCheckedSlots(current => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+  function applyGain() {
+    if (!canApplyGain) return;
+    change(current => ({ clips: Object.fromEntries(Object.entries(current.clips).map(([id, clip]) =>
+      [id, checkedSlots.has(id) && clip.gainDb !== gainDb ? { ...clip, gainDb } : clip])) }));
+  }
   const changeClip = (edit: Clip) => {
     if (slot) change(current => ({ clips: { ...current.clips, [slot.id]: edit } }));
   };
@@ -104,9 +129,13 @@ function AudioEditor(props: EditorProps) {
   }
   const dragging = useNativeDrop(add, !!slot && !voiceInfo);
   function remove() {
-    const clips = { ...project.clips };
-    delete clips[slot.id];
-    change({ clips });
+    const id = slot.id;
+    change(current => {
+      const clips = { ...current.clips };
+      delete clips[id];
+      return { clips };
+    });
+    if (!voice) checkSlot(id, false);
   }
   function changeMode(next: typeof mode) {
     const base = slot?.id.replace(/_long$/, '');
@@ -152,16 +181,63 @@ function AudioEditor(props: EditorProps) {
         <option value="">全部判定</option>{Object.entries({ ...grades, miss: 'MISS' }).map(([name, label]) => <option key={name} value={name}>{label}</option>)}
       </select>
     </div>}
+    {!voice && <div className="slot-selection">
+      <p className="hint" role="status">已选 {checkedCount} 项{hiddenCount > 0 && `（${hiddenCount} 项被筛选隐藏）`}</p>
+      <div className="button-row">
+        <button className="compact" disabled={visibleBound.every(id => checkedSlots.has(id))}
+          onClick={() => setCheckedSlots(current => new Set([...current, ...visibleBound]))}>全选当前结果</button>
+        <button className="compact" disabled={checkedCount === 0} onClick={() => setCheckedSlots(new Set())}>清空选择</button>
+      </div>
+    </div>}
     <div className="nav-scroll">
-      {matching.map(item => <button className={'list-button' + (!voiceInfo && item.id === slot?.id ? ' selected' : '')}
-        onClick={() => { setSelected(item.id); setVoiceInfo(false); }} key={item.id}>
-        <span className={'sound-mark' + (project.clips[item.id] ? ' linked' : '')} />
-        <span>{item.label}<small>{item.id}</small></span>
-      </button>)}
+      {matching.map(item => {
+        const bound = project.clips[item.id];
+        const check = !voice && bound ? clipCheck(bound) : undefined;
+        let mark = '';
+        let detail = '未绑定音频';
+        if (bound) {
+          if (voice || (check && 'clipped' in check && !check.clipped)) {
+            mark = ' linked';
+            detail = '已绑定音频';
+          } else if (!check) {
+            mark = ' pending';
+            detail = '正在检测波峰';
+          } else if ('error' in check) {
+            mark = ' failed';
+            detail = '波峰检测失败 · ' + check.error;
+          } else {
+            mark = ' clipped';
+            detail = '波峰超过满幅';
+          }
+        }
+        const description = `${statusId}-${item.id}`;
+        const row = <button className={'list-button' + (!voiceInfo && item.id === slot?.id ? ' selected' : '')}
+          aria-describedby={voice ? undefined : description}
+          onClick={() => { setSelected(item.id); setVoiceInfo(false); }} key={item.id}>
+          <span className={'sound-mark' + mark} title={voice ? undefined : detail} aria-hidden="true">
+            {mark === ' clipped' ? '!' : mark === ' failed' ? '?' : null}
+          </span>
+          <span>{item.label}<small>{item.id}</small></span>
+        </button>;
+        return voice ? row : <div className="sound-slot" key={item.id}>
+          {bound ? <input type="checkbox" checked={checkedSlots.has(item.id)} aria-label={`勾选 ${item.label} ${item.id}`}
+            onChange={event => checkSlot(item.id, event.target.checked)} /> : <span className="sound-select-placeholder" aria-hidden="true" />}
+          {row}
+          <span className="sr-only" id={description}>{detail}</span>
+        </div>;
+      })}
       {!matching.length && <p className="hint nav-empty">没有符合条件的槽位。</p>}
     </div>
   </>} content={<>
     <Basics {...props} />
+    {!voice && <section className="editor-section">
+      <h2>批量设置增益</h2>
+      <form className="batch-gain" onSubmit={event => { event.preventDefault(); applyGain(); }}>
+        <Field label="目标增益（dB）"><input type="number" {...clipGain} required value={gainInput}
+          onChange={event => setGainInput(event.target.value)} /></Field>
+        <button type="submit" disabled={!canApplyGain}>应用到 {checkedCount} 个音效</button>
+      </form>
+    </section>}
     {hit && <div className="format-line"><span>.hitse v{project.formatVersion}</span>
       {project.formatVersion === 1 && <button className="compact" onClick={() => change({ formatVersion: 2 })}>升级到 v2</button>}
     </div>}

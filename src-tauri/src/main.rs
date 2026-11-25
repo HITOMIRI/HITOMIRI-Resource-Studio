@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use studio_core::{
     Result,
-    audio::{self, WaveInfo},
+    audio::{self, ClipStatus, WaveInfo},
     catalogue::{self, Catalogue},
     contents::{self, Report},
     pictures,
@@ -69,6 +69,21 @@ async fn waveform(root: PathBuf, edit: AudioEdit) -> std::result::Result<WaveInf
 }
 
 #[tauri::command]
+async fn audio_clip_status(
+    root: PathBuf,
+    edit: AudioEdit,
+    kind: Kind,
+    cached_peak: Option<f32>,
+) -> std::result::Result<ClipStatus, String> {
+    let limit = kind.sound_pack_limit().ok_or("工程类型不是音效包")?;
+    if cached_peak.is_some() {
+        return audio::clip_status(&root, &edit, limit, cached_peak)
+            .map_err(|error| error.to_string());
+    }
+    blocking(move || audio::clip_status(&root, &edit, limit, None)).await
+}
+
+#[tauri::command]
 async fn audio_preview(root: PathBuf, edit: AudioEdit) -> std::result::Result<Response, String> {
     blocking(move || Ok(Response::new(audio::render(&root, &edit, None)?.bytes))).await
 }
@@ -119,6 +134,7 @@ fn main() {
             import_resource,
             copy_asset,
             waveform,
+            audio_clip_status,
             audio_preview,
             picture_preview,
             inspect_export,

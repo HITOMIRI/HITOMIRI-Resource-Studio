@@ -175,9 +175,8 @@ pub fn unpack(root: &Path, source: &Path, kind: Kind) -> Result<Project> {
             .ok_or_else(|| format!("{id} 缺少 {member}"))?;
         if let std::collections::hash_map::Entry::Vacant(entry) = read.entry(index) {
             let bytes = read_entry(&mut archive, index)?;
-            let duration = if kind == Kind::Hit { 10 } else { 15 };
-            let (frames, rate) =
-                audio::pcm_info(&bytes, Some(duration)).map_err(|e| format!("{id} · {e}"))?;
+            let (frames, rate) = audio::pcm_info(&bytes, kind.sound_pack_limit())
+                .map_err(|e| format!("{id} · {e}"))?;
             entry.insert((put_asset(root, "wav", &bytes)?, frames, rate));
         }
         let (asset, frames, rate) = &read[&index];
@@ -268,9 +267,9 @@ impl PackBuilder {
         if !self.allowed.contains(key) {
             return Err("此版本没有该音效槽".into());
         }
-        let seconds = if self.kind == Kind::Hit { 10 } else { 15 };
-        let rendered = audio::render(root, edit, Some(seconds))?;
-        let (frames, rate) = audio::pcm_info(&rendered.bytes, Some(seconds))?;
+        let limit = self.kind.sound_pack_limit();
+        let rendered = audio::render(root, edit, limit)?;
+        let (frames, rate) = audio::pcm_info(&rendered.bytes, limit)?;
         if let Some(region) = audio::loop_bounds(edit, frames, rate)? {
             if !self.looping.contains(key) {
                 return Err("此槽位不支持循环".into());

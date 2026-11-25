@@ -7,10 +7,54 @@ use std::{
     io::{Cursor, Read},
 };
 use studio_core::{
-    Result, contents, pictures,
-    project::{self, Kind},
+    Result, audio, contents, pictures,
+    project::{self, AudioEdit, Kind},
 };
 use zip::ZipArchive;
+
+#[test]
+fn clip_status_and_export_warn_only_above_full_scale() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let mut opened = support::studio_example(scratch.path(), Kind::System)?;
+    let source = audio::encode(&audio::Pcm {
+        rate: 48_000,
+        channels: 2,
+        samples: vec![0.0, -1.0, 0.0, -0.25],
+    })?;
+    let asset = project::put_asset(&opened.root, "wav", &source)?;
+    let mut edit = AudioEdit {
+        asset,
+        ..Default::default()
+    };
+    let mut peak = None;
+    for (gain_db, clipped) in [(0.0, false), (0.5, true), (-0.5, false)] {
+        edit.gain_db = gain_db;
+        let status = audio::clip_status(&opened.root, &edit, 15, peak)?;
+        assert_eq!(status.clipped, clipped, "list, {gain_db} dB");
+        assert_eq!(
+            audio::wave_info(&opened.root, &edit)?.clipped,
+            clipped,
+            "waveform, {gain_db} dB"
+        );
+        opened.project.clips.insert("touch".into(), edit.clone());
+        let report = contents::inspect(&opened.root, &opened.project);
+        assert_eq!(
+            report
+                .issues
+                .iter()
+                .any(|issue| issue.target == "touch" && issue.severity == "warning"),
+            clipped,
+            "export, {gain_db} dB"
+        );
+        assert!(report.issues.iter().all(|issue| issue.severity != "error"));
+        peak = Some(status.peak);
+    }
+
+    edit.trim_start = 1.0 / 48_000.0;
+    edit.gain_db = 0.5;
+    assert!(!audio::clip_status(&opened.root, &edit, 15, None)?.clipped);
+    Ok(())
+}
 
 #[test]
 fn all_six_projects_reopen_export_and_reimport() -> Result<()> {
@@ -125,6 +169,7 @@ fn invalid_exports_identify_bad_rows_and_overlong_audio() -> Result<()> {
             .any(|issue| issue.target == "touch" && issue.message.contains("15"))
     );
     let touch = system.project.clips.get_mut("touch").unwrap();
+    assert!(audio::clip_status(&system.root, touch, 15, None).is_err());
     touch.trim_end = Some(15.0);
     assert!(
         contents::inspect(&system.root, &system.project)

@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { ImagePlus, Play, Repeat2, Square, Upload, Volume2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { errorText, putAsset, newPicture, sizes, type Clip, type ImageSize, type Picture, type Wave } from './model';
+import { clipGain, errorText, putAsset, newPicture, sizes, type Clip, type ImageSize, type Kind, type Picture, type Wave } from './model';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field"><span>{label}</span>{children}</label>;
@@ -28,7 +28,7 @@ export function ClipEditor({ clip, wave, onChange, looping, version }: {
         placeholder={wave ? wave.sourceSeconds.toFixed(3) : '到文件结尾'}
         onChange={e => patch({ trimEnd: e.target.value === '' ? null : Number(e.target.value) })} /></Field>
     </div>
-    <Field label={'增益 · ' + clip.gainDb + ' dB'}><input type="range" min="-60" max="24" step=".5" value={clip.gainDb} onChange={e => patch({ gainDb: Number(e.target.value) })} /></Field>
+    <Field label={'增益 · ' + clip.gainDb + ' dB'}><input type="range" {...clipGain} value={clip.gainDb} onChange={e => patch({ gainDb: Number(e.target.value) })} /></Field>
     {wave?.clipped && <p className="warning-text" role="status">波峰超过满幅。降低增益可以避免削波。</p>}
     {looping && <section className="settings-group">
       <label className="check-line"><input type="checkbox" checked={enabled} onChange={e => {
@@ -63,6 +63,66 @@ export function useWave(root: string, edit?: Clip) {
     return () => { active = false; window.clearTimeout(timeout); };
   }, [root, edit]);
   return state;
+}
+
+type ClipCheck = { clipped: boolean } | { error: string };
+
+function peakKey(clip: Clip) {
+  return JSON.stringify([clip.asset, clip.trimStart, clip.trimEnd, clip.preserveRate]);
+}
+
+export function useClipChecks(root: string, kind: Kind, clips?: Record<string, Clip>) {
+  const [results, setResults] = useState<ReadonlyMap<string, ClipCheck>>(() => new Map());
+  const checked = useRef(new Map<string, ClipCheck>());
+  const peaks = useRef(new Map<string, number>());
+  const worker = useRef(Promise.resolve());
+
+  useEffect(() => {
+    if (!clips) return;
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      // Let the previous request finish before starting a new decode.
+      worker.current = worker.current.then(async () => {
+        if (!active) return;
+        const requests = new Map<string, { edit: Clip; source: string }>();
+        const sources = new Set<string>();
+        for (const edit of Object.values(clips)) {
+          const source = peakKey(edit);
+          sources.add(source);
+          requests.set(`${source}:${edit.gainDb}`, { edit, source });
+        }
+        for (const source of peaks.current.keys()) {
+          if (!sources.has(source)) peaks.current.delete(source);
+        }
+        const cache = checked.current;
+        for (const [key, check] of cache) {
+          // Rebinding the same file can repair a missing asset without changing its hash.
+          if (!requests.has(key) || 'error' in check) cache.delete(key);
+        }
+        setResults(new Map(cache));
+
+        for (const [key, { edit, source }] of requests) {
+          if (cache.has(key)) continue;
+          let check: ClipCheck;
+          try {
+            const { peak, clipped } = await invoke<{ peak: number; clipped: boolean }>('audio_clip_status', {
+              root, edit, kind, cachedPeak: peaks.current.get(source) ?? null,
+            });
+            peaks.current.set(source, peak);
+            check = { clipped };
+          } catch (error) {
+            check = { error: errorText(error) };
+          }
+          if (!active) return;
+          cache.set(key, check);
+          setResults(new Map(cache));
+        }
+      });
+    }, 140);
+    return () => { active = false; window.clearTimeout(timeout); };
+  }, [root, kind, clips]);
+
+  return (edit: Clip) => results.get(`${peakKey(edit)}:${edit.gainDb}`);
 }
 
 function Waveform({ wave, clip, mark }: { wave: Wave; clip: Clip; mark?: (frame: number, end: boolean) => void }) {

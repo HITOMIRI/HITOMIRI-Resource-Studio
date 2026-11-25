@@ -30,6 +30,14 @@ impl Kind {
             Self::Voice => "voices",
         }
     }
+
+    pub fn sound_pack_limit(self) -> Option<u32> {
+        match self {
+            Self::Hit => Some(10),
+            Self::System => Some(15),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, Default)]

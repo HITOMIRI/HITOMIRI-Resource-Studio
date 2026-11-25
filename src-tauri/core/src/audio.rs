@@ -134,20 +134,23 @@ pub struct Rendered {
     pub clipped: bool,
 }
 
-pub fn render(root: &Path, edit: &AudioEdit, seconds_limit: Option<u32>) -> Result<Rendered> {
+fn load_source(root: &Path, edit: &AudioEdit) -> Result<(Vec<u8>, Pcm)> {
     let path = asset_path(root, &edit.asset)?;
     let bytes = fs::read(&path)?;
     let source = decode(
         &bytes,
         path.extension().and_then(|ext| ext.to_str()).unwrap_or(""),
     )?;
+    Ok((bytes, source))
+}
+
+fn prepare_pcm(source: &Pcm, edit: &AudioEdit, seconds_limit: Option<u32>) -> Result<(Pcm, bool)> {
     let end = edit.trim_end.unwrap_or(source.seconds());
     if !edit.trim_start.is_finite()
         || !end.is_finite()
         || edit.trim_start < 0.0
         || end <= edit.trim_start
         || end > source.seconds() + 0.5 / source.rate as f64
-        || !(-60.0..=24.0).contains(&edit.gain_db)
     {
         return Err("截取范围或增益无效".into());
     }
@@ -168,7 +171,7 @@ pub fn render(root: &Path, edit: &AudioEdit, seconds_limit: Option<u32>) -> Resu
     }
     let channels = source.channels as usize;
     let selected = &source.samples[first * channels..last * channels];
-    let mut samples = if rate == source.rate {
+    let samples = if rate == source.rate {
         selected.to_vec()
     } else {
         resample(selected, channels, source.rate, rate)
@@ -176,20 +179,73 @@ pub fn render(root: &Path, edit: &AudioEdit, seconds_limit: Option<u32>) -> Resu
     if samples.is_empty() {
         return Err("重新采样后没有音频".into());
     }
-    let gain = 10.0_f32.powf(edit.gain_db as f32 / 20.0);
-    for value in &mut samples {
-        *value *= gain;
-    }
-    let clipped = samples.iter().any(|value| value.abs() > 1.0);
     let pcm = Pcm {
         channels: source.channels,
         rate,
         samples,
     };
-    let bytes = if first == 0
-        && last == source.frames()
+    Ok((pcm, first == 0 && last == source.frames()))
+}
+
+fn gain_factor(gain_db: f64) -> Result<f32> {
+    if !(-60.0..=24.0).contains(&gain_db) {
+        return Err("截取范围或增益无效".into());
+    }
+    Ok(10.0_f32.powf(gain_db as f32 / 20.0))
+}
+
+fn exceeds_full_scale(sample: f32) -> bool {
+    sample.abs() > 1.0
+}
+
+fn apply_gain(pcm: &mut Pcm, gain: f32) -> bool {
+    for value in &mut pcm.samples {
+        *value *= gain;
+    }
+    pcm.samples.iter().copied().any(exceeds_full_scale)
+}
+
+#[derive(Serialize)]
+pub struct ClipStatus {
+    pub peak: f32,
+    pub clipped: bool,
+}
+
+pub fn clip_status(
+    root: &Path,
+    edit: &AudioEdit,
+    seconds_limit: u32,
+    cached_peak: Option<f32>,
+) -> Result<ClipStatus> {
+    let gain = gain_factor(edit.gain_db)?;
+    let peak = if let Some(peak) = cached_peak {
+        if !peak.is_finite() || peak < 0.0 {
+            return Err("无效的音频峰值".into());
+        }
+        peak
+    } else {
+        let (_, source) = load_source(root, edit)?;
+        let (pcm, _) = prepare_pcm(&source, edit, Some(seconds_limit))?;
+        pcm.samples
+            .iter()
+            .fold(0.0_f32, |peak, sample| peak.max(sample.abs()))
+            // Keep the peak JSON-serializable if resampling overflowed an f32.
+            .min(f32::MAX)
+    };
+    Ok(ClipStatus {
+        peak,
+        clipped: exceeds_full_scale(peak * gain),
+    })
+}
+
+pub fn render(root: &Path, edit: &AudioEdit, seconds_limit: Option<u32>) -> Result<Rendered> {
+    let gain = gain_factor(edit.gain_db)?;
+    let (bytes, source) = load_source(root, edit)?;
+    let (mut pcm, untrimmed) = prepare_pcm(&source, edit, seconds_limit)?;
+    let clipped = apply_gain(&mut pcm, gain);
+    let bytes = if untrimmed
         && edit.gain_db == 0.0
-        && source.rate == rate
+        && source.rate == pcm.rate
         && pcm_info(&bytes, None).is_ok()
     {
         bytes
@@ -315,13 +371,10 @@ pub struct WaveInfo {
 }
 
 pub fn wave_info(root: &Path, edit: &AudioEdit) -> Result<WaveInfo> {
-    let path = asset_path(root, &edit.asset)?;
-    let source = decode(
-        &fs::read(&path)?,
-        path.extension().and_then(|ext| ext.to_str()).unwrap_or(""),
-    )?;
-    let output = render(root, edit, None)?;
-    let pcm = output.pcm;
+    let gain = gain_factor(edit.gain_db)?;
+    let (_, source) = load_source(root, edit)?;
+    let (mut pcm, _) = prepare_pcm(&source, edit, None)?;
+    let clipped = apply_gain(&mut pcm, gain);
     let block = pcm.samples.len().div_ceil(320).max(1);
     let peaks = pcm
         .samples
@@ -337,6 +390,6 @@ pub fn wave_info(root: &Path, edit: &AudioEdit) -> Result<WaveInfo> {
         frames: pcm.frames(),
         rate: pcm.rate,
         peaks,
-        clipped: output.clipped,
+        clipped,
     })
 }

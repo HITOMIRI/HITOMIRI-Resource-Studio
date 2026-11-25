@@ -25,6 +25,8 @@ export interface Slot { id: string; group: string; label: string; version: numbe
 export interface Report { files: string[]; issues: { severity: 'error' | 'warning'; target: string; message: string }[] }
 export interface Wave { sourceSeconds: number; frames: number; rate: number; peaks: number[]; clipped: boolean }
 
+export const clipGain = { min: -60, max: 24, step: 0.5 };
+
 export const sizes: Record<ImageSize, { label: string; width: number; height: number }> = {
   sm: { label: '头像', width: 128, height: 128 },
   md: { label: '卡片', width: 420, height: 295 },
