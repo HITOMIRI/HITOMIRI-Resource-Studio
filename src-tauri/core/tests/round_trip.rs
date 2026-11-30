@@ -178,3 +178,49 @@ fn invalid_exports_identify_bad_rows_and_overlong_audio() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn cue_gains_validate_and_round_trip_on_supported_packs() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let mut hit = support::studio_example(scratch.path(), Kind::Hit)?;
+    hit.project.clips.get_mut("tap_default_jc").unwrap().cue_gain = Some(1.75);
+    hit.project.clips.get_mut("tap_default").unwrap().cue_gain = Some(1.0);
+    assert!(contents::inspect(&hit.root, &hit.project).issues.is_empty());
+    let exported = contents::export(&hit.root, scratch.path(), &hit.project)?
+        .join("data/hitsounds/studio-hits.hitse");
+    let mut zip = ZipArchive::new(Cursor::new(fs::read(&exported)?))?;
+    let mut bytes = Vec::new();
+    zip.by_name("manifest.json")?.read_to_end(&mut bytes)?;
+    let manifest: Value = serde_json::from_slice(&bytes)?;
+    assert_eq!(manifest["cueGains"]["tap_default_jc"], 1.75);
+    assert!(manifest["cueGains"].get("tap_default").is_none());
+    let reimported = contents::import(scratch.path(), &exported, Kind::Hit)?;
+    assert_eq!(reimported.project.clips["tap_default_jc"].cue_gain, Some(1.75));
+    assert_eq!(reimported.project.clips["tap_default"].cue_gain, None);
+
+    hit.project.format_version = 1;
+    hit.project
+        .clips
+        .retain(|key, _| key == "tap_default");
+    hit.project.clips.get_mut("tap_default").unwrap().cue_gain = Some(1.25);
+    let v1_report = contents::inspect(&hit.root, &hit.project);
+    assert!(
+        v1_report
+            .issues
+            .iter()
+            .any(|issue| issue.severity == "error" && issue.target == "tap_default")
+    );
+
+    let mut sys = support::studio_example(scratch.path(), Kind::System)?;
+    sys.project.clips.get_mut("touch").unwrap().cue_gain = Some(4.5);
+    let bad_sys = contents::inspect(&sys.root, &sys.project);
+    assert!(
+        bad_sys
+            .issues
+            .iter()
+            .any(|issue| issue.severity == "error" && issue.target == "touch")
+    );
+    sys.project.clips.get_mut("touch").unwrap().cue_gain = Some(1.2);
+    assert!(contents::inspect(&sys.root, &sys.project).issues.is_empty());
+    Ok(())
+}

@@ -1,3 +1,4 @@
+use serde_json::Value;
 use std::{
     fs,
     io::{Cursor, Read, Write},
@@ -11,22 +12,32 @@ use studio_core::{
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-fn make_pack() -> Result<Vec<u8>> {
+fn make_pack_with_manifest(manifest: &str, extras: &[(&str, &[u8])]) -> Result<Vec<u8>> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default();
     zip.start_file("manifest.json", options)?;
-    zip.write_all(br#"{"formatVersion":1,"id":"existing","name":"Existing","sounds":{"tap_default":"sounds/tap.wav"}}"#)?;
+    zip.write_all(manifest.as_bytes())?;
     zip.start_file("sounds/tap.wav", options)?;
     zip.write_all(&encode(&Pcm {
         rate: 44100,
         channels: 1,
         samples: vec![0.0; 2200],
     })?)?;
-    zip.start_file("License.txt", options)?;
-    zip.write_all(b"Example license")?;
-    zip.start_file("Credits.txt", options)?;
-    zip.write_all(b"Original credits")?;
+    for &(name, data) in extras {
+        zip.start_file(name, options)?;
+        zip.write_all(data)?;
+    }
     Ok(zip.finish()?.into_inner())
+}
+
+fn make_pack() -> Result<Vec<u8>> {
+    make_pack_with_manifest(
+        r#"{"formatVersion":1,"id":"existing","name":"Existing","sounds":{"tap_default":"sounds/tap.wav"}}"#,
+        &[
+            ("License.txt", b"Example license"),
+            ("Credits.txt", b"Original credits"),
+        ],
+    )
 }
 
 #[test]
@@ -83,6 +94,102 @@ fn imports_utf16_title_sheets_and_exports_utf8() -> Result<()> {
         assert_eq!(
             fs::read_to_string(exported.join("data/titles/utf16.txt"))?,
             line
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn admits_flick_miss_expanded_system_cues_and_cue_gains() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let hit_path = scratch.path().join("chunithm.hitse");
+    fs::write(
+        &hit_path,
+        make_pack_with_manifest(
+            r#"{"formatVersion":2,"id":"chunithm","name":"CHUNITHM","sounds":{"guide":"sounds/tap.wav","flick_miss":"sounds/tap.wav"},"cueGains":{"guide":1.636364}}"#,
+            &[],
+        )?,
+    )?;
+    let hit = contents::import(scratch.path(), &hit_path, Kind::Hit)?;
+    assert!(hit.project.clips.contains_key("flick_miss"));
+    assert_eq!(hit.project.clips["guide"].cue_gain, Some(1.636364));
+    assert_eq!(hit.project.clips["flick_miss"].cue_gain, None);
+    let hit_out = contents::export(&hit.root, scratch.path(), &hit.project)?
+        .join("data/hitsounds/chunithm.hitse");
+    let mut hit_zip = ZipArchive::new(fs::File::open(&hit_out)?)?;
+    let mut hit_manifest = String::new();
+    hit_zip
+        .by_name("manifest.json")?
+        .read_to_string(&mut hit_manifest)?;
+    let hit_json: Value = serde_json::from_str(&hit_manifest)?;
+    assert_eq!(hit_json["cueGains"]["guide"], 1.636364);
+    assert!(hit_json["sounds"]["flick_miss"].is_string());
+
+    let sys_path = scratch.path().join("chunithm.sysse");
+    fs::write(
+        &sys_path,
+        make_pack_with_manifest(
+            r#"{"formatVersion":1,"id":"chunithm-sys","name":"CHUNITHM Sys","sounds":{"panel_out":"sounds/tap.wav","character_transform":"sounds/tap.wav","sort_open":"sounds/tap.wav","course_start":"sounds/tap.wav","course_result_all_clear":"sounds/tap.wav","result_rating_rainbow":"sounds/tap.wav","game_over":"sounds/tap.wav"},"cueGains":{"panel_out":1.0585}}"#,
+            &[],
+        )?,
+    )?;
+    let sys = contents::import(scratch.path(), &sys_path, Kind::System)?;
+    assert_eq!(sys.project.clips["panel_out"].cue_gain, Some(1.0585));
+    assert!(sys.project.clips.contains_key("game_over"));
+    let sys_out = contents::export(&sys.root, scratch.path(), &sys.project)?
+        .join("data/systemsounds/chunithm-sys.sysse");
+    let mut sys_zip = ZipArchive::new(fs::File::open(&sys_out)?)?;
+    let mut sys_manifest = String::new();
+    sys_zip
+        .by_name("manifest.json")?
+        .read_to_string(&mut sys_manifest)?;
+    let sys_json: Value = serde_json::from_str(&sys_manifest)?;
+    assert_eq!(sys_json["cueGains"]["panel_out"], 1.0585);
+    assert!(sys_json["sounds"]["result_rating_rainbow"].is_string());
+    Ok(())
+}
+
+#[test]
+fn rejects_invalid_cue_gains() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let cases = [
+        (
+            Kind::Hit,
+            "v1-gain.hitse",
+            r#"{"formatVersion":1,"id":"v1gain","name":"V1","sounds":{"tap_default":"sounds/tap.wav"},"cueGains":{"tap_default":1.2}}"#,
+        ),
+        (
+            Kind::Hit,
+            "v1-empty-gain.hitse",
+            r#"{"formatVersion":1,"id":"v1empty","name":"V1","sounds":{"tap_default":"sounds/tap.wav"},"cueGains":{}}"#,
+        ),
+        (
+            Kind::Hit,
+            "v2-null-gain.hitse",
+            r#"{"formatVersion":2,"id":"v2null","name":"V2","sounds":{"guide":"sounds/tap.wav"},"cueGains":null}"#,
+        ),
+        (
+            Kind::Hit,
+            "v2-high-gain.hitse",
+            r#"{"formatVersion":2,"id":"v2high","name":"V2","sounds":{"guide":"sounds/tap.wav"},"cueGains":{"guide":5.0}}"#,
+        ),
+        (
+            Kind::System,
+            "sys-zero-gain.sysse",
+            r#"{"formatVersion":1,"id":"syszero","name":"Sys","sounds":{"move_cursor":"sounds/tap.wav"},"cueGains":{"move_cursor":0.0}}"#,
+        ),
+        (
+            Kind::System,
+            "sys-missing-cue.sysse",
+            r#"{"formatVersion":1,"id":"sysmiss","name":"Sys","sounds":{"move_cursor":"sounds/tap.wav"},"cueGains":{"menu_enter":1.5}}"#,
+        ),
+    ];
+    for (kind, filename, manifest) in cases {
+        let path = scratch.path().join(filename);
+        fs::write(&path, make_pack_with_manifest(manifest, &[])?)?;
+        assert!(
+            contents::import(scratch.path(), &path, kind).is_err(),
+            "expected import failure for {filename}"
         );
     }
     Ok(())

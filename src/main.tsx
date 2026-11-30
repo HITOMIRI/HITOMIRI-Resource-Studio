@@ -188,56 +188,74 @@ function App() {
   const kind = workspace?.project.kind;
   const owner = activeProject.current;
   return <div className="app-shell">
+    <div className="ambient-canvas" aria-hidden="true">
+      <div className="ambient-grid" />
+      <div className="ambient-corner top-right" />
+      <div className="ambient-corner bottom-left" />
+      <svg className="ambient-shards" viewBox="0 0 1440 900" preserveAspectRatio="none">
+        <polygon points="1352,78 1368,66 1360,88" fill="#fde047" opacity="0.72" />
+        <polygon points="1374,108 1396,102 1380,126" fill="#f986b6" opacity="0.62" />
+        <polygon points="94,768 112,776 92,792" fill="#f986b6" opacity="0.56" />
+        <polygon points="62,728 74,736 60,746" fill="#fde047" opacity="0.65" />
+        <g stroke="#8bcce8" strokeWidth="1" opacity="0.45">
+          <path d="M288 180h10M293 175v10M720 180h10M725 175v10M1152 180h10M1157 175v10" />
+          <path d="M288 640h10M293 635v10M720 640h10M725 635v10M1152 640h10M1157 635v10" />
+        </g>
+      </svg>
+    </div>
     <header className="topbar">
       <div className="wordmark"><img src={mark} alt="" /><div><strong>HITOMIRI</strong><span>RESOURCE STUDIO</span></div></div>
       {workspace && kind && <>
         <span className="header-divider" />
-        <div className="crumb"><span>{types[kind].name}</span><ArrowRight size={13} /><strong>{workspace.project.name || workspace.project.id}</strong>{dirty && <span className="dirty-dot" title="有未保存的更改" />}</div>
+        <div className="crumb"><span className="crumb-kind">{types[kind].name}</span><ArrowRight size={13} /><strong>{workspace.project.name || workspace.project.id}</strong>{dirty && <span className="dirty-dot" title="有未保存的更改" />}</div>
         <div className="toolbar">
-          <button title="保存工程（Ctrl+S）" disabled={!!busy} onClick={() => void save()}><Save size={17} />保存</button>
-          <button className="primary" disabled={!!busy} onClick={() => void inspect()}><Download size={17} />校验与导出</button>
+          <button title="保存工程（Ctrl+S）" disabled={!!busy} onClick={() => void save()}><Save size={16} />保存</button>
+          <button className="primary" disabled={!!busy} onClick={() => void inspect()}><Download size={16} />校验与导出</button>
         </div>
       </>}
     </header>
     {workspace && kind ? <main className="editor-page">
       <div className="editor-top">
-        <button className="back-button" disabled={!!busy} onClick={() => dirty ? setModal({ type: 'leave' }) : returnHome()}><ArrowLeft size={16} />首页</button>
+        <button className="back-button" disabled={!!busy} onClick={() => dirty ? setModal({ type: 'leave' }) : returnHome()}><ArrowLeft size={15} />首页</button>
         <span><HardDrive size={14} />{baseName(workspace.root)}</span>
         <span className="file-extension">{types[kind].extension}</span>
       </div>
-      <div inert={!!busy}><ProjectEditor key={workspace.root} {...workspace} change={patch => updateFor(owner, patch)} onError={onError} /></div>
+      <div className="editor-stage" inert={!!busy}><ProjectEditor key={workspace.root} {...workspace} change={patch => updateFor(owner, patch)} onError={onError} /></div>
     </main> : <main className="home-page">
       <section className="hero">
         <div className="hero-grid" aria-hidden="true" />
         <div className="hero-content">
+          <span className="triad-bar" aria-hidden="true"><i /><i /><i /></span>
           <h1>资源制作工具</h1>
-          <p>预览和制作 HITOMIRI 的六类扩展资源，导出后即可复制到游戏。</p>
           <div className="button-row">
-            <button className="primary" disabled={!!busy} onClick={() => void openProject()}><FolderOpen size={18} />打开工程</button>
-            <button disabled={!!busy} onClick={() => setModal({ type: 'import' })}><Import size={18} />导入现有资源</button>
+            <button className="primary" disabled={!!busy} onClick={() => void openProject()}><FolderOpen size={17} />打开工程</button>
+            <button disabled={!!busy} onClick={() => setModal({ type: 'import' })}><Import size={17} />导入现有资源</button>
           </div>
         </div>
-        <img className="hero-mark" src={mark} alt="" />
+        <div className="hero-visual" aria-hidden="true">
+          <div className="hero-reticle" />
+          <img className="hero-mark" src={mark} alt="" />
+        </div>
       </section>
       <div className="home-section-heading"><h2>新建工程</h2></div>
       <section className="type-grid" aria-label="资源种类">
         {kinds.map(key => {
           const item = types[key];
           return <button className={'type-card ' + item.tint} key={key} onClick={() => setModal({ type: 'new', kind: key })} disabled={!!busy}>
-            <div className="type-top"><span className="type-icon"><item.icon size={24} strokeWidth={1.85} /></span><span className="file-extension">{item.extension}</span></div>
+            <div className="type-top"><span className="type-icon"><item.icon size={21} strokeWidth={1.85} /></span><span className="file-extension">{item.extension}</span></div>
             <span className="type-name">{item.name}</span>
             <span className="type-detail">{item.detail}</span>
-            <Plus className="type-arrow" size={19} aria-hidden="true" />
+            <Plus className="type-arrow" size={18} aria-hidden="true" />
           </button>;
         })}
       </section>
     </main>}
-    <footer className="status-bar">
+    {(busy || message) && <footer className="status-toast">
       <div role={message?.kind === 'error' ? 'alert' : 'status'} className={message?.kind === 'error' ? 'error-text' : ''}>
-        {busy || (message ? <>{message.kind === 'error' ? <CircleAlert size={15} /> : <Check size={15} />}{message.text}</> : workspace ? workspace.root : 'HITOMIRI 兼容基线 · 1337a356')}
+        {busy || (message && <>{message.kind === 'error' ? <CircleAlert size={15} /> : <Check size={15} />}{message.text}</>)}
       </div>
       {message && !busy && <button className="icon-button" aria-label="关闭消息" onClick={() => setMessage(null)}><X size={14} /></button>}
-    </footer>
+    </footer>}
     {modal?.type === 'new' && <Modal title={'新建' + types[modal.kind].name + '工程'} onClose={() => !busy && setModal(null)}>
       <NewProject kind={modal.kind} onCreate={(id, name) => void create(modal.kind, id, name)} busy={!!busy} />
       {message?.kind === 'error' && <p className="modal-error" role="alert">{message.text}</p>}

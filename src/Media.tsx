@@ -7,8 +7,8 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return <label className="field"><span>{label}</span>{children}</label>;
 }
 
-export function ClipEditor({ clip, wave, onChange, looping, version }: {
-  clip: Clip; wave: Wave | null; onChange: (edit: Clip) => void; looping: boolean; version: number;
+export function ClipEditor({ clip, wave, onChange, looping, version, allowCueGain = false }: {
+  clip: Clip; wave: Wave | null; onChange: (edit: Clip) => void; looping: boolean; version: number; allowCueGain?: boolean;
 }) {
   const patch = (changes: Partial<Clip>) => onChange({ ...clip, ...changes });
   const rate = wave?.rate ?? 48000;
@@ -16,6 +16,7 @@ export function ClipEditor({ clip, wave, onChange, looping, version }: {
   const start = clip.loopFrames?.[0] ?? (clip.loopStartMs === null ? 0 : Math.round(clip.loopStartMs * rate / 1000));
   const end = clip.loopFrames?.[1] ?? lastFrame;
   const enabled = clip.loopFrames !== null || clip.loopStartMs !== null;
+  const cueGainInvalid = clip.cueGain != null && (!Number.isFinite(clip.cueGain) || clip.cueGain <= 0 || clip.cueGain > 4);
   const setRange = (first: number, last: number) => {
     if (version === 1) patch({ loopStartMs: Math.round(first * 1000 / rate), loopFrames: null });
     else patch({ loopFrames: [first, last], loopStartMs: null });
@@ -30,6 +31,15 @@ export function ClipEditor({ clip, wave, onChange, looping, version }: {
     </div>
     <Field label={'增益 · ' + clip.gainDb + ' dB'}><input type="range" {...clipGain} value={clip.gainDb} onChange={e => patch({ gainDb: Number(e.target.value) })} /></Field>
     {wave?.clipped && <p className="warning-text" role="status">波峰超过满幅。降低增益可以避免削波。</p>}
+    {allowCueGain ? <section className="settings-group">
+      <Field label="回放增益倍率（cueGains）"><input type="number" min="0.01" max="4" step="any" placeholder="1（默认）"
+        value={clip.cueGain ?? ''} onChange={e => patch({ cueGain: e.target.value === '' ? null : Number(e.target.value) })} /></Field>
+      {cueGainInvalid ? <p className="error-text" role="alert">回放增益倍率须大于 0 且不超过 4。</p> :
+        <p className="hint">仅写入 manifest.json，由游戏以 0–4 倍增益播放，不改动 WAV 采样（留空或填 1 为默认倍率）。</p>}
+    </section> : clip.cueGain != null && <section className="settings-group">
+      <p className="warning-text" role="status">v1 打击音包不支持回放增益倍率（cueGains），请清除或升级到 v2。</p>
+      <div className="button-row"><button className="compact" onClick={() => patch({ cueGain: null })}>清除回放增益倍率</button></div>
+    </section>}
     {looping && <section className="settings-group">
       <label className="check-line"><input type="checkbox" checked={enabled} onChange={e => {
         if (e.target.checked) setRange(0, lastFrame);
@@ -137,25 +147,31 @@ function Waveform({ wave, clip, mark }: { wave: Wave; clip: Clip; mark?: (frame:
       if (!ctx) return;
       ctx.scale(scale, scale);
       const center = height / 2;
-      ctx.fillStyle = '#e2f3fa';
+      ctx.fillStyle = '#f5fbff';
       ctx.fillRect(0, 0, width, height);
       const loop = clip.loopFrames ?? (clip.loopStartMs === null ? null : [clip.loopStartMs * wave.rate / 1000, wave.frames]);
       if (loop) {
-        ctx.fillStyle = '#b5e7f0';
+        ctx.fillStyle = '#daf2fd';
         ctx.fillRect(loop[0] / wave.frames * width, 0, (loop[1] - loop[0]) / wave.frames * width, height);
       }
-      ctx.fillStyle = '#b8dce8';
+      ctx.fillStyle = '#e1f2fb';
       for (let x = 0; x <= width; x += width / 8) {
         if (width === 0) break;
         ctx.fillRect(x, 0, 1, height);
       }
       ctx.fillRect(0, center, width, 1);
       const step = width / wave.peaks.length;
-      ctx.fillStyle = '#087d9f';
-      wave.peaks.forEach((peak, i) => ctx.fillRect(i * step, center - peak * (center - 5), Math.max(1, step - 1), Math.max(1, peak * (height - 10))));
+      ctx.fillStyle = '#189dd4';
+      wave.peaks.forEach((peak, i) => ctx.fillRect(i * step, center - peak * (center - 6), Math.max(1, step - 1), Math.max(1, peak * (height - 12))));
       if (loop) {
-        ctx.fillStyle = '#095575';
-        for (const frame of loop) ctx.fillRect(Math.min(width - 2, frame / wave.frames * width), 0, 2, height);
+        ctx.fillStyle = '#1c3552';
+        for (const frame of loop) {
+          const x = Math.min(width - 2, frame / wave.frames * width);
+          ctx.fillRect(x, 0, 2, height);
+          ctx.fillStyle = '#36bff0';
+          ctx.fillRect(x - 2, 0, 6, 4);
+          ctx.fillStyle = '#1c3552';
+        }
       }
     }
     const observer = new ResizeObserver(draw);
@@ -170,9 +186,9 @@ function Waveform({ wave, clip, mark }: { wave: Wave; clip: Clip; mark?: (frame:
     } : undefined} />;
 }
 
-export function AudioPreview({ root, clip, wave, error, looping, mix, mixOptions, onMark, volume = 1, overlayEnabled = false }: {
+export function AudioPreview({ root, clip, wave, error, looping, mix, mixOptions, onMark, volume = 1, mixVolume = 1, overlayEnabled = false, overlayLabel = '试听 TAP + EX' }: {
   root: string; clip?: Clip; wave: Wave | null; error: string; looping: boolean; mix?: Clip; mixOptions?: ReactNode;
-  onMark?: (frame: number, end: boolean) => void; volume?: number; overlayEnabled?: boolean;
+  onMark?: (frame: number, end: boolean) => void; volume?: number; mixVolume?: number; overlayEnabled?: boolean; overlayLabel?: string;
 }) {
   const engine = useRef<AudioContext | null>(null);
   const players = useRef<AudioBufferSourceNode[]>([]);
@@ -184,7 +200,7 @@ export function AudioPreview({ root, clip, wave, error, looping, mix, mixOptions
     players.current.splice(0).forEach(player => player.stop());
     setPlaying(false);
   }
-  useEffect(() => { stop(); setError(''); }, [root, clip, mix, volume]);
+  useEffect(() => { stop(); setError(''); }, [root, clip, mix, volume, mixVolume]);
   useEffect(() => () => {
     generation.current++;
     players.current.splice(0).forEach(player => player.stop());
@@ -203,11 +219,13 @@ export function AudioPreview({ root, clip, wave, error, looping, mix, mixOptions
         context.decodeAudioData(await invoke<ArrayBuffer>('audio_preview', { root, edit }))));
       if (generation.current !== request) return;
       const start = context.currentTime + 0.025;
-      const gain = context.createGain();
-      gain.gain.value = (both && mix ? 0.5 : 1) * Math.max(0, Math.min(4, volume));
-      gain.connect(context.destination);
+      const scale = both && mix ? 0.5 : 1;
       let left = decoded.length;
-      const next = decoded.map(buffer => {
+      const next = decoded.map((buffer, index) => {
+        const gain = context.createGain();
+        const factor = index === 0 ? volume : mixVolume;
+        gain.gain.value = scale * Math.max(0, Math.min(4, Number.isFinite(factor) ? factor : 1));
+        gain.connect(context.destination);
         const player = context.createBufferSource();
         player.buffer = buffer;
         player.connect(gain);
@@ -225,10 +243,10 @@ export function AudioPreview({ root, clip, wave, error, looping, mix, mixOptions
         }
         player.onended = () => {
           player.disconnect();
-          if (--left === 0) gain.disconnect();
+          gain.disconnect();
           if (generation.current !== request) return;
           players.current = players.current.filter(active => active !== player);
-          if (left === 0) setPlaying(false);
+          if (--left === 0) setPlaying(false);
         };
         return player;
       });
@@ -252,7 +270,7 @@ export function AudioPreview({ root, clip, wave, error, looping, mix, mixOptions
     </div>
     {overlayEnabled && <div className="settings-group">
       {mixOptions}
-      <button disabled={!wave || !mix || playing} onClick={() => void play(false, true)}><Play size={16} />试听 TAP + EX</button>
+      <button disabled={!wave || !mix || playing} onClick={() => void play(false, true)}><Play size={16} />{overlayLabel}</button>
       {!mix && <p className="hint">请先添加所选音色的 TAP，或设置默认 TAP。</p>}
     </div>}
     {errorAudio && <p className="error-text" role="alert">{errorAudio}</p>}

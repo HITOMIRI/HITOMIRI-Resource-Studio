@@ -19,9 +19,9 @@ function Panels({ left, content, right }: { left: ReactNode; content: ReactNode;
   return <div className="editor-grid"><aside className="editor-nav">{left}</aside><section className="editor-body">{content}</section><aside className="editor-preview">{right}</aside></div>;
 }
 
-function Basics({ project, change }: EditorProps) {
+function Basics({ project, change, trailing }: EditorProps & { trailing?: ReactNode }) {
   return <section className="editor-section">
-    <h2>资源信息</h2>
+    <div className="section-head"><h2>资源信息</h2>{trailing}</div>
     <div className="form-grid">
       <Field label="显示名称"><input value={project.name} onChange={e => change({ name: e.target.value })} /></Field>
       <Field label={project.kind === 'titles' ? '导出文件名（不含扩展名）' : '资源 ID'}><input value={project.id}
@@ -143,9 +143,16 @@ function AudioEditor(props: EditorProps) {
     setGroup('');
     setMode(next);
   }
+  const allowCueGain = !voice && (!hit || project.formatVersion === 2);
+  const cueGainValue = (edit?: Clip) => edit?.cueGain != null && Number.isFinite(edit.cueGain) && edit.cueGain > 0 && edit.cueGain <= 4 ? edit.cueGain : 1;
   const isEx = hit && slot?.id === 'extap';
-  const mix = isEx ? [
-    ...(project.formatVersion === 2 ? ['tap_' + tone + '_' + grade, 'tap_default_' + grade] : []),
+  const isFlick = hit && project.formatVersion === 2 &&
+    (slot?.id === 'flick' || slot?.id === 'flick_jc' || slot?.id === 'flick_justice' || slot?.id === 'flick_attack');
+  const overlayEnabled = isEx || isFlick;
+  const fixedGrade = slot?.id.startsWith('flick_') ? slot.id.slice('flick_'.length) : null;
+  const overlayGrade = fixedGrade ?? grade;
+  const mix = overlayEnabled ? [
+    ...(project.formatVersion === 2 ? ['tap_' + tone + '_' + overlayGrade, 'tap_default_' + overlayGrade] : []),
     'tap_' + tone, 'tap_default',
   ].map(key => project.clips[key]).find(Boolean) : undefined;
   function mark(frame: number, end: boolean) {
@@ -229,7 +236,9 @@ function AudioEditor(props: EditorProps) {
       {!matching.length && <p className="hint nav-empty">没有符合条件的槽位。</p>}
     </div>
   </>} content={<>
-    <Basics {...props} />
+    <Basics {...props} trailing={hit && <div className="format-line"><span>.hitse v{project.formatVersion}</span>
+      {project.formatVersion === 1 && <button className="compact" onClick={() => change({ formatVersion: 2 })}>升级到 v2</button>}
+    </div>} />
     {!voice && <section className="editor-section">
       <h2>批量设置增益</h2>
       <form className="batch-gain" onSubmit={event => { event.preventDefault(); applyGain(); }}>
@@ -238,17 +247,14 @@ function AudioEditor(props: EditorProps) {
         <button type="submit" disabled={!canApplyGain}>应用到 {checkedCount} 个音效</button>
       </form>
     </section>}
-    {hit && <div className="format-line"><span>.hitse v{project.formatVersion}</span>
-      {project.formatVersion === 1 && <button className="compact" onClick={() => change({ formatVersion: 2 })}>升级到 v2</button>}
-    </div>}
-    {voiceInfo ? <VoiceInfo {...props} /> : slot && <section className="editor-section">
+    {voiceInfo ? <VoiceInfo {...props} /> : slot && <section className="editor-section slot-section">
       <div className="section-head"><div><h2>{slot.label}</h2><code>{slot.id}</code></div>{clip && <button className="icon-button" aria-label="移除音频" title="移除音频" onClick={remove}><X size={17} /></button>}</div>
       <button className={'dropzone' + (dragging ? ' dragging' : '')} disabled={reading} onClick={() => void add()}>
         {clip ? <FileAudio size={24} /> : <Upload size={24} />}
         <strong>{reading ? '正在读取…' : clip ? '更换音频' : '选择或拖入音频'}</strong>
         <span>WAV / MP3 / OGG {hit ? '· 导出上限 10 秒' : !voice ? '· 导出上限 15 秒' : ''}</span>
       </button>
-      {clip ? <ClipEditor clip={clip} wave={wave} looping={slot.looping} version={project.formatVersion} onChange={changeClip} /> :
+      {clip ? <ClipEditor clip={clip} wave={wave} looping={slot.looping} version={project.formatVersion} allowCueGain={allowCueGain} onChange={changeClip} /> :
         <p className="hint">{voice ? '此事件没有对应语音时保持静音。' : '空槽由游戏尝试通用音色，再使用内置音效。'}</p>}
     </section>}
   </>} right={voiceInfo ? <div className="preview-card">
@@ -256,11 +262,13 @@ function AudioEditor(props: EditorProps) {
     <ImagePreview root={root} size="voice" image={project.cover} />
   </div> : <AudioPreview root={root} clip={clip} wave={wave} error={error} looping={!!slot?.looping}
     onMark={clip && slot.looping && (clip.loopFrames !== null || clip.loopStartMs !== null) ? mark : undefined}
-    overlayEnabled={isEx} mix={mix} volume={voice ? project.voiceVolume : 1} mixOptions={<div className="form-grid">
+    overlayEnabled={overlayEnabled} overlayLabel={isFlick ? '试听 TAP + FLICK' : '试听 TAP + EX'} mix={mix}
+    volume={voice ? project.voiceVolume : allowCueGain ? cueGainValue(clip) : 1}
+    mixVolume={allowCueGain ? cueGainValue(mix) : 1} mixOptions={<div className="form-grid">
       <Field label="TAP 音色"><select value={tone} onChange={e => setTone(e.target.value)}>
         {Object.entries(toneNames).map(([name, label]) => <option key={name} value={name}>{label}</option>)}
       </select></Field>
-      {project.formatVersion === 2 && <Field label="判定"><select value={grade} onChange={e => setGrade(e.target.value)}>
+      {project.formatVersion === 2 && !fixedGrade && <Field label="判定"><select value={grade} onChange={e => setGrade(e.target.value)}>
         {Object.entries(grades).map(([name, label]) => <option key={name} value={name}>{label}</option>)}
       </select></Field>}
     </div>} />} />;

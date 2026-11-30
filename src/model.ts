@@ -6,7 +6,7 @@ export type Language = 'ja' | 'en' | 'zh-CN';
 export const languages: Record<Language, string> = { ja: '日本語', en: 'English', 'zh-CN': '简体中文' };
 export interface Locale { name: string; illustrator: string; description: string; notice: string }
 export interface Clip {
-  asset: string; trimStart: number; trimEnd: number | null; gainDb: number;
+  asset: string; trimStart: number; trimEnd: number | null; gainDb: number; cueGain?: number | null;
   loopFrames: [number, number] | null; loopStartMs: number | null; preserveRate: boolean;
 }
 export interface Picture { asset: string; zoom: number; x: number; y: number; originalSize: boolean }

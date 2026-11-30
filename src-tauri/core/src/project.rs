@@ -47,6 +47,8 @@ pub struct AudioEdit {
     pub trim_start: f64,
     pub trim_end: Option<f64>,
     pub gain_db: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cue_gain: Option<f64>,
     pub loop_frames: Option<[u32; 2]>,
     pub loop_start_ms: Option<u32>,
     pub preserve_rate: bool,

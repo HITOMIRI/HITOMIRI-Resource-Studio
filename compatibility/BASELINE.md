@@ -1,8 +1,9 @@
 # HITOMIRI format baseline
 
-The first release targets HITOMIRI commit `1337a35631dcbf4dbc1c2968f32685d33ea89bd1`.
+The current release targets HITOMIRI commit `7f89fb6aa4bc35923f03f75d2dfebcd57c6ce014`
+(`codex/game-optimization`).
 Record the commit and review registry differences whenever updating the target.
-Sound keys come from HitSoundPack.cs and NativeSoundRequests.cs. The voice list
+Sound keys and `cueGains` rules come from HitSoundPack.cs and NativeSoundRequests.cs. The voice list
 comes from runtime calls, including the generated rank and chain names.
 
 Project schemas only describe editable material. Game exports follow HITOMIRI's

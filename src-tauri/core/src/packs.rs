@@ -13,7 +13,7 @@ use std::{
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Manifest {
     format_version: u8,
@@ -24,6 +24,31 @@ struct Manifest {
     loop_start_ms: BTreeMap<String, u32>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     loop_frames: BTreeMap<String, [u32; 2]>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    cue_gains: BTreeMap<String, f64>,
+}
+
+fn deserialize_present<'de, T, D>(deserializer: D) -> std::result::Result<Option<T>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ManifestInput {
+    format_version: u8,
+    id: String,
+    name: String,
+    sounds: BTreeMap<String, String>,
+    #[serde(default)]
+    loop_start_ms: BTreeMap<String, u32>,
+    #[serde(default)]
+    loop_frames: BTreeMap<String, [u32; 2]>,
+    #[serde(default, deserialize_with = "deserialize_present")]
+    cue_gains: Option<Option<BTreeMap<String, f64>>>,
 }
 
 pub fn valid_identity(id: &str, name: &str, kind: Kind, version: u8) -> Result<()> {
@@ -129,7 +154,7 @@ pub fn unpack(root: &Path, source: &Path, kind: Kind) -> Result<Project> {
         return Err("manifest.json 超出 32 KiB".into());
     }
     let bytes = read_entry(&mut archive, index)?;
-    let manifest: Manifest =
+    let manifest: ManifestInput =
         serde_json::from_str(std::str::from_utf8(&bytes)?.trim_start_matches('\u{feff}'))?;
     let version = manifest.format_version;
     valid_identity(&manifest.id, &manifest.name, kind, version)?;
@@ -159,6 +184,23 @@ pub fn unpack(root: &Path, source: &Path, kind: Kind) -> Result<Project> {
             return Err(format!("{key} 的采样帧循环点不适用").into());
         }
     }
+    let supports_cue_gains = kind == Kind::System || version == 2;
+    let cue_gains = match manifest.cue_gains {
+        None => BTreeMap::new(),
+        Some(Some(gains)) if supports_cue_gains => {
+            for (key, &gain) in &gains {
+                if !manifest.sounds.contains_key(key)
+                    || !gain.is_finite()
+                    || gain <= 0.0
+                    || gain > 4.0
+                {
+                    return Err(format!("{key} 的回放增益倍率无效").into());
+                }
+            }
+            gains
+        }
+        Some(_) => return Err("此版本不支持回放增益倍率（cueGains）".into()),
+    };
     let mut read = HashMap::new();
     let mut project = Project::new(kind, manifest.id, manifest.name);
     project.format_version = version;
@@ -182,6 +224,7 @@ pub fn unpack(root: &Path, source: &Path, kind: Kind) -> Result<Project> {
         let (asset, frames, rate) = &read[&index];
         let edit = AudioEdit {
             asset: asset.clone(),
+            cue_gain: cue_gains.get(&id).copied(),
             loop_frames: manifest.loop_frames.get(&id).copied(),
             loop_start_ms: manifest.loop_start_ms.get(&id).copied(),
             preserve_rate: true,
@@ -250,6 +293,7 @@ impl PackBuilder {
                 sounds: BTreeMap::new(),
                 loop_start_ms: BTreeMap::new(),
                 loop_frames: BTreeMap::new(),
+                cue_gains: BTreeMap::new(),
             },
             kind: project.kind,
             wavs: BTreeMap::new(),
@@ -283,6 +327,17 @@ impl PackBuilder {
                 self.manifest.loop_frames.insert(key.into(), region);
             } else {
                 return Err("v1 只支持以毫秒为单位的循环起点".into());
+            }
+        }
+        if let Some(gain) = edit.cue_gain {
+            if self.kind == Kind::Hit && self.manifest.format_version == 1 {
+                return Err("v1 打击音包不支持回放增益倍率（cueGains）".into());
+            }
+            if !gain.is_finite() || gain <= 0.0 || gain > 4.0 {
+                return Err("回放增益倍率须大于 0 且不超过 4".into());
+            }
+            if gain != 1.0 {
+                self.manifest.cue_gains.insert(key.into(), gain);
             }
         }
         let sum: [u8; 32] = Sha256::digest(&rendered.bytes).into();
