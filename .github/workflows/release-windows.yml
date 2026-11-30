@@ -141,7 +141,7 @@ jobs:
               '--title', "HITOMIRI Resource Studio $env:TAG",
               '--generate-notes'
             )
-            if ($env:PRERELEASE -eq 'true') {
+            if ($env:PRERELEASE -eq 'true' -or $env:TAG -match '-') {
               $args += '--prerelease'
             }
             & gh @args @files
